@@ -1,0 +1,1 @@
+- Blocking health check logs from getting logged as they are most frequently accessed ones. Adding tags to APIRoute won't work here as they are only for Swagger UI to display and uvicorn don't know about them. We need to filter them by path only.
