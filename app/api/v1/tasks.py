@@ -1,4 +1,5 @@
-from ...models.task import Task, CreateTask, UpdateTask, ReadTask
+from datetime import datetime
+from ...models.task import TaskCreate, TaskUpdate, TaskRead, TaskDB
 from fastapi import APIRouter, HTTPException, status, Response
 
 tasks = {}
@@ -7,13 +8,11 @@ tasks = {}
 def tasks_router():
     router = APIRouter(prefix="/task", tags=["Tasks"])
 
-    @router.post("/create", response_model=CreateTask)
-    def create_task(task: Task):
-        created_task = CreateTask(**task.model_dump())
-        tasks[created_task.id] = created_task
-        return created_task
-
-    @router.get("/read/{id}", response_model=ReadTask)
+    @router.get("/all", response_model=list[TaskRead])
+    def all_tasks():
+        return list(tasks.values())
+    
+    @router.get("/read/{id}", response_model=TaskRead)
     def read_task(id: int):
         if id in tasks:
             return tasks[id]
@@ -21,15 +20,26 @@ def tasks_router():
             status_code = status.HTTP_404_NOT_FOUND,
             detail="Task Id Not found"
         )
+    
+    @router.post("/create", response_model=TaskRead)
+    def create_task(task: TaskCreate):
+        task_db = TaskDB(**task.model_dump())
+        tasks[task_db.id] = task_db
+        return task_db
 
-    @router.put("/update/{id}", response_model=ReadTask)
-    def update_task(id: int, task: Task):
+    @router.put("/update/{id}", response_model=TaskRead)
+    def update_task(id: int, task: TaskUpdate):
         if id in tasks and not tasks[id].is_deleted:
-            existing_task = tasks[id].model_dump()
-            existing_task["version"] = existing_task["version"] + 1
-            updated_task = UpdateTask(**task.model_dump()).model_dump()
-            tasks[id] = CreateTask(**{**existing_task, **updated_task})
+            updates = task.model_dump(exclude_unset=True)
+            tasks[id] = tasks[id].model_copy(
+                update={
+                    **updates,
+                    "version": tasks[id].version + 1,
+                    "updated_at": datetime.now(),
+                }
+            )
             return tasks[id]
+
         raise HTTPException(
             status_code = status.HTTP_404_NOT_FOUND,
             detail="Task Id Not found"
